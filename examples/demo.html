@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>loot-table-kit — deterministic loot demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 720px; padding: 0 1rem; background: #14101d; color: #eee; }
+  h1 { font-size: 1.5rem; }
+  section { background: #1e1830; border: 1px solid #352b52; border-radius: 12px; padding: 1rem 1.25rem; margin: 1rem 0; }
+  label { display: block; margin: 0.5rem 0 0.25rem; font-size: 0.9rem; color: #bdb3dd; }
+  input { background: #14101d; color: #eee; border: 1px solid #4a3d75; border-radius: 8px; padding: 0.45rem 0.6rem; }
+  button { background: #7c5cff; color: white; border: 0; border-radius: 8px; padding: 0.5rem 1rem; cursor: pointer; margin: 0.5rem 0.5rem 0 0; }
+  button:hover { background: #8f73ff; }
+  table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+  td, th { padding: 0.3rem 0.6rem; text-align: left; border-bottom: 1px solid #352b52; }
+  .common { color: #ccc; } .uncommon { color: #6fe08a; } .rare { color: #5cb8ff; }
+  .epic { color: #c792ff; } .legendary { color: #ffb84d; } .mythic { color: #ff6b9d; }
+  #log, #dice-result, #pity-result { font-family: ui-monospace, monospace; white-space: pre-wrap; margin-top: 0.75rem; }
+  .hint { color: #9a8fc0; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<h1>🎲 loot-table-kit demo</h1>
+<p class="hint">Same seed = same drops, every time. Change the seed to reroll the universe.</p>
+
+<section>
+  <h2>Loot roller</h2>
+  <label for="seed">Seed</label>
+  <input id="seed" value="player-42:boss-7" size="28" />
+  <div>
+    <button id="roll">Roll once</button>
+    <button id="roll10">Roll ×10</button>
+    <button id="reset">Reset seed</button>
+  </div>
+  <table id="rates"></table>
+  <div id="log"></div>
+</section>
+
+<section>
+  <h2>Dice</h2>
+  <label for="notation">Notation (2d6+3, d20, 2d20kh1…)</label>
+  <input id="notation" value="2d6+3" size="14" />
+  <button id="dice">Roll dice</button>
+  <div id="dice-result"></div>
+</section>
+
+<section>
+  <h2>Pity simulation</h2>
+  <p class="hint">0.6% base rate, soft pity from 74 (+6%/attempt), hard pity at 90.</p>
+  <button id="pity">Simulate 10,000 successes</button>
+  <div id="pity-result"></div>
+</section>
+
+<script type="module">
+import { createRng, createLootTable, createPityTracker, rollDice } from "../src/index.js";
+
+const table = createLootTable([
+  { item: "gold", rarity: "common", min: 5, max: 50 },
+  { item: "health-potion", rarity: "uncommon" },
+  { item: "mana-potion", rarity: "uncommon" },
+  { item: "steel-sword", rarity: "rare" },
+  { item: "enchanted-bow", rarity: "epic" },
+  { item: "dragon-sword", rarity: "legendary" },
+  { item: "phoenix-egg", rarity: "mythic" },
+]);
+
+const seedInput = document.getElementById("seed");
+const log = document.getElementById("log");
+let rng = createRng(seedInput.value);
+
+document.getElementById("rates").innerHTML =
+  "<tr><th>Item</th><th>Rarity</th><th>Drop rate</th></tr>" +
+  table.probabilities().map(p =>
+    `<tr><td>${p.item}</td><td class="${p.rarity}">${p.rarity}</td><td>${(p.probability * 100).toFixed(3)}%</td></tr>`
+  ).join("");
+
+function show(drop) {
+  log.textContent += `${drop.item} x${drop.quantity} (${drop.rarity})\n`;
+}
+document.getElementById("roll").onclick = () => show(table.roll(rng));
+document.getElementById("roll10").onclick = () => table.rollMany(10, rng).forEach(show);
+document.getElementById("reset").onclick = () => {
+  rng = createRng(seedInput.value);
+  log.textContent = "";
+};
+seedInput.onchange = () => document.getElementById("reset").click();
+
+document.getElementById("dice").onclick = () => {
+  const notation = document.getElementById("notation").value;
+  try {
+    const r = rollDice(notation, rng);
+    document.getElementById("dice-result").textContent =
+      `${notation} -> total ${r.total} [rolls: ${r.rolls.join(", ")}]`;
+  } catch (err) {
+    document.getElementById("dice-result").textContent = err.message;
+  }
+};
+
+document.getElementById("pity").onclick = () => {
+  const pity = createPityTracker({
+    baseRate: 0.006, softPityStart: 74, softPityIncrement: 0.06, hardPity: 90,
+  });
+  const simRng = createRng(seedInput.value);
+  let successes = 0, total = 0, worst = 0;
+  while (successes < 10000) {
+    const r = pity.roll(simRng);
+    total++;
+    if (r.success) { successes++; worst = Math.max(worst, r.attempts); }
+  }
+  document.getElementById("pity-result").textContent =
+    `average attempts per success: ${(total / successes).toFixed(2)}\n` +
+    `worst case: ${worst} (hard pity guarantees <= 90)`;
+};
+</script>
+</body>
+</html>
