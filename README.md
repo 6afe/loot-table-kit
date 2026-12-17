@@ -1,11 +1,16 @@
-# loot-table-kit 🎲
+# ghanima · غنيمة 🎲
+
+> **ghanima** (غنيمة, "spoils") — deterministic loot & gacha systems.
+> Formerly `loot-table-kit`; same API and same seeded sequences, new
+> name. The old package name and `loot-table-kit` CLI alias still
+> work, but new installs should use `ghanima`.
 
 Deterministic loot/drop systems for games: seeded RNG, weighted loot
 tables with rarity tiers, gacha pity guarantees, dice notation, and
 shuffle bags. **Zero dependencies**, ESM, TypeScript types included.
 
 ```bash
-npm install loot-table-kit
+npm install ghanima
 ```
 
 ## Why deterministic?
@@ -27,7 +32,7 @@ npm install loot-table-kit
 ## Quick start
 
 ```js
-import { createRng, createLootTable } from "loot-table-kit";
+import { createRng, createLootTable } from "ghanima";
 
 const bossTable = createLootTable([
   { item: "gold", rarity: "common", min: 50, max: 200 },
@@ -68,7 +73,7 @@ seeded sequences are documented by the tests.)
 ## Gacha pity
 
 ```js
-import { createPityTracker, createRng } from "loot-table-kit";
+import { createPityTracker, createRng } from "ghanima";
 
 const rng = createRng("banner-1");
 
@@ -91,7 +96,7 @@ soft pity, then `baseRate + (n - softPityStart + 1) * increment`
 ## Dice
 
 ```js
-import { rollDice, createRng } from "loot-table-kit";
+import { rollDice, createRng } from "ghanima";
 
 const rng = createRng("table-7");
 
@@ -105,7 +110,7 @@ rollDice("4d6kh3", rng);   // classic ability-score roll
 ## Shuffle bag (no-repeat drops)
 
 ```js
-import { shuffleBag, createRng } from "loot-table-kit";
+import { shuffleBag, createRng } from "ghanima";
 
 const rng = createRng("daily-rewards");
 
@@ -116,7 +121,7 @@ rewards.draw(); // every item appears once before any repeat
 ## Weighted picks
 
 ```js
-import { weightedPick, weightedSample, createRng } from "loot-table-kit";
+import { weightedPick, weightedSample, createRng } from "ghanima";
 
 const rng = createRng("chest-3");
 const entries = [
@@ -145,6 +150,11 @@ weightedSample(rng, entries, 3); // 3 distinct items, weighted
 | `createPityTracker(options)` | Soft/hard pity with serializable state |
 | `rollDice(notation, rng)` | `2d6+3`, `d20`, `2d20kh1`/`kl1` |
 | `shuffleBag(items, rng, options?)` | Draw-all-before-repeat pool |
+| `weightedPickMany(rng, entries, n, options?)` | Weighted picks with/without replacement; `uniqueBy` dedupes by key |
+| `table.rollDistinct(n, rng)` | `n` distinct entries from a table, weighted (chest-style drops) |
+| `pityOdds(options)` | Exact per-attempt odds table: rate, exact %, cumulative % |
+| `simulatePity(options)` | Attempts-to-success distribution: mean/median/p90/p99 vs exact expectation |
+| `simulateLootTable(table, options?)` | Observed vs exact drop rates with chi-square goodness of fit |
 
 Rarity default weights: common 1000, uncommon 400, rare 120, epic 30,
 legendary 5, mythic 1. Weights are relative — tune them per game and
@@ -153,9 +163,13 @@ check `probabilities()` for the real rates before shipping.
 ## CLI
 
 ```bash
-npx loot-table-kit roll-dice 2d6+3 --seed boss-7
-npx loot-table-kit loot --seed demo --count 20
-npx loot-table-kit pity --seed sim --trials 10000
+npx ghanima roll-dice 2d6+3 --seed boss-7
+npx ghanima loot --seed demo --count 20
+npx ghanima pity --seed sim --trials 10000
+# mean/median/p90/p99 attempts vs the exact expectation;
+# tune with --base-rate, --soft-start, --soft-increment, --hard-pity
+npx ghanima odds    # exact per-attempt pity odds table
+npx ghanima sim --seed demo --count 10000   # observed vs exact rates
 ```
 
 Same seed = same output, every run. Handy for balancing discussions:
@@ -181,9 +195,12 @@ existing seed is a breaking change (see
 
 [MIT](LICENSE)
 
-## What's new in 1.1.0
+## What's new in 1.2.0
 
-Exact pity math: `pity.probabilityWithin(10)` and
-`pity.expectedAttempts()` (price a banner honestly), loot-table
-`expectedQuantities()`, and `shuffleBag(items, rng, { avoidRepeat: true })`
-so refills never repeat the previous draw back-to-back.
+**Rebrand: `loot-table-kit` is now `ghanima`** (the old CLI name
+remains as an alias; seeded sequences are unchanged). New:
+`simulatePity` (distribution stats vs exact expectation) with a
+tunable pity-simulator CLI, `pityOdds` exact odds tables,
+`simulateLootTable` (observed vs exact + chi-square),
+`weightedPickMany` (with/without replacement, `uniqueBy`), and
+`table.rollDistinct(n)` for distinct chest drops.

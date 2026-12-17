@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+- **Rebrand: `loot-table-kit` is now `ghanima`** (غنيمة, "spoils").
+  Same API and seeded sequences; the `loot-table-kit` CLI name
+  remains as an alias.
+- `simulatePity` — attempts-to-success distribution
+  (mean/median/p90/p99/histogram) vs the exact expectation.
+- `pityOdds` — exact per-attempt odds table for disclosure.
+- `simulateLootTable` — observed vs exact rates, chi-square fit.
+- `weightedPickMany` (with/without replacement, `uniqueBy`) and
+  `table.rollDistinct(n)` for distinct weighted drops.
+- CLI: tunable `pity` simulator (`--base-rate`, `--soft-start`,
+  `--soft-increment`, `--hard-pity`), plus `odds` and `sim`.
+
 ## 1.1.0
 
 - Pity analytics: `probabilityWithin(n)` and `expectedAttempts()`

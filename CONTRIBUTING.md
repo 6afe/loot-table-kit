@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in loot-table-kit!
+Thanks for your interest in ghanima!
 
 ## Development
 

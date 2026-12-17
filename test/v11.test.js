@@ -59,5 +59,5 @@ test("non-finite weights and ranges are rejected", () => {
 test("CLI --version", () => {
   const bin = new URL("../bin/loot-table-kit.js", import.meta.url).pathname;
   const out = execFileSync(process.execPath, [bin, "--version"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1.1.0");
+  assert.equal(out.trim(), "1.2.0");
 });

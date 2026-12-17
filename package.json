@@ -1,12 +1,13 @@
 {
   "author": "Mohammed Alshehri (6afe)",
   "bin": {
+    "ghanima": "./bin/ghanima.js",
     "loot-table-kit": "./bin/loot-table-kit.js"
   },
   "bugs": {
     "url": "https://github.com/6afe/loot-table-kit/issues"
   },
-  "description": "Deterministic loot/drop systems for games: seeded RNG, weighted loot tables with rarity tiers, gacha pity guarantees, dice notation, and shuffle bags. Zero dependencies.",
+  "description": "ghanima (غنيمة, \"spoils\") — deterministic loot and gacha systems for games: seeded RNG, weighted loot tables with rarity tiers, pity guarantees with exact odds and simulation, dice notation, and shuffle bags. Formerly loot-table-kit. Zero dependencies.",
   "engines": {
     "node": ">=18"
   },
@@ -24,6 +25,7 @@
   ],
   "homepage": "https://github.com/6afe/loot-table-kit#readme",
   "keywords": [
+    "ghanima",
     "game",
     "gamedev",
     "loot",
@@ -36,11 +38,12 @@
     "pity",
     "dice",
     "phaser",
-    "procedural-generation"
+    "procedural-generation",
+    "simulation"
   ],
   "license": "MIT",
   "main": "./src/index.js",
-  "name": "loot-table-kit",
+  "name": "ghanima",
   "publishConfig": {
     "access": "public"
   },
@@ -53,5 +56,5 @@
   },
   "type": "module",
   "types": "./src/index.d.ts",
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

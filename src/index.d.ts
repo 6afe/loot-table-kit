@@ -74,6 +74,8 @@ export interface LootTable<T> {
   readonly totalWeight: number;
   roll(rng?: RngLike): LootRoll<T>;
   rollMany(count: number, rng?: RngLike): LootRoll<T>[];
+  /** Distinct entries without replacement, weighted. */
+  rollDistinct(count: number, rng?: RngLike): LootRoll<T>[];
   probabilities(): LootProbability<T>[];
   expectedQuantities(): Array<{
     item: T;
@@ -151,15 +153,75 @@ export declare function shuffleBag<T>(
   options?: { refill?: boolean; avoidRepeat?: boolean },
 ): ShuffleBag<T>;
 
-declare const lootTableKit: {
+export declare function weightedPickMany<T>(
+  rng: RngLike,
+  entries: WeightedEntry<T>[],
+  count: number,
+  options?: { replace?: boolean; uniqueBy?: (item: T) => unknown },
+): T[];
+
+export interface PityOddsRow {
+  attempt: number;
+  rate: number;
+  /** P(success lands exactly on this attempt). */
+  exact: number;
+  /** P(success by this attempt). */
+  cumulative: number;
+}
+
+/** Exact per-attempt pity odds table (no simulation). */
+export declare function pityOdds(options: PityOptions): PityOddsRow[];
+
+export interface PitySimulation {
+  trials: number;
+  seed: Seed | null;
+  mean: number;
+  median: number;
+  p90: number;
+  p99: number;
+  min: number;
+  max: number;
+  expectedAttempts: number;
+  histogram: Record<number, number>;
+}
+
+export declare function simulatePity(
+  options: PityOptions & { trials?: number; seed?: Seed; rng?: RngLike },
+): PitySimulation;
+
+export interface LootSimulation<T> {
+  rolls: number;
+  seed: Seed | null;
+  results: Array<{
+    item: T;
+    rarity: string | null;
+    probability: number;
+    expectedPercent: number;
+    count: number;
+    observedPercent: number;
+  }>;
+  chiSquare: number;
+  degreesOfFreedom: number;
+}
+
+export declare function simulateLootTable<T>(
+  tableOrEntries: LootTable<T> | LootEntry<T>[],
+  options?: { rolls?: number; seed?: Seed; rng?: RngLike },
+): LootSimulation<T>;
+
+declare const ghanima: {
   createRng: typeof createRng;
   weightedPick: typeof weightedPick;
   weightedSample: typeof weightedSample;
+  weightedPickMany: typeof weightedPickMany;
   createLootTable: typeof createLootTable;
   RARITY_TIERS: typeof RARITY_TIERS;
   rarityWeight: typeof rarityWeight;
   createPityTracker: typeof createPityTracker;
+  pityOdds: typeof pityOdds;
+  simulatePity: typeof simulatePity;
+  simulateLootTable: typeof simulateLootTable;
   rollDice: typeof rollDice;
   shuffleBag: typeof shuffleBag;
 };
-export default lootTableKit;
+export default ghanima;

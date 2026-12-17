@@ -1,5 +1,6 @@
 /**
- * loot-table-kit — deterministic loot/drop systems for games.
+ * ghanima · غنيمة (formerly loot-table-kit) — deterministic
+ * loot/drop systems for games.
  *
  * Everything here is seedable: the same seed always produces the same
  * sequence, on every machine. That makes drops reproducible for bug
@@ -310,6 +311,39 @@ export function createLootTable(entries, options = {}) {
     },
 
     /**
+     * Roll `count` DISTINCT entries without replacement, weighted
+     * (exponential-race keys, like weightedSample) — e.g. a chest
+     * that always drops 3 different items. Quantities still roll
+     * per entry. Zero-weight entries are never picked; asking for
+     * more distinct entries than exist throws.
+     */
+    rollDistinct(count, rng) {
+      if (!Number.isInteger(count) || count < 0) {
+        throw new TypeError("count must be a non-negative integer");
+      }
+      const chosen = resolveRng(rng);
+      const next = asNext(chosen);
+      const pool = normalized.filter((entry) => entry.weight > 0);
+      if (count > pool.length) {
+        throw new RangeError(
+          `cannot roll ${count} distinct entries from ${pool.length} positive-weight entries`,
+        );
+      }
+      return pool
+        .map((entry) => ({ entry, key: Math.pow(next(), 1 / entry.weight) }))
+        .sort((a, b) => b.key - a.key)
+        .slice(0, count)
+        .map(({ entry }) => ({
+          item: entry.item,
+          quantity: entry.max > entry.min
+            ? entry.min + Math.floor(next() * (entry.max - entry.min + 1))
+            : entry.min,
+          rarity: entry.rarity ?? null,
+          weight: entry.weight,
+        }));
+    },
+
+    /**
      * Exact probability of each entry (weight / totalWeight),
      * sorted most-likely first. Use this in design docs and to
      * display honest drop rates to players.
@@ -565,14 +599,166 @@ export function shuffleBag(items, rng, options = {}) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Simulation & analytics (v1.2.0)                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Pick `count` items weighted, with or without replacement.
+ * Without replacement this is weightedSample; with replacement
+ * (default) duplicates are allowed and zero-weight entries are
+ * still never picked. `uniqueBy(item)` can dedupe by a key
+ * (e.g. item.id) instead of entry identity when sampling without
+ * replacement from entries that share an item.
+ */
+export function weightedPickMany(rng, entries, count, options = {}) {
+  if (!Number.isInteger(count) || count < 0) {
+    throw new TypeError("count must be a non-negative integer");
+  }
+  validateEntries(entries);
+  if (options.replace !== false) {
+    return Array.from({ length: count }, () => weightedPick(rng, entries));
+  }
+  const uniqueBy = options.uniqueBy;
+  if (uniqueBy === undefined) return weightedSample(rng, entries, count);
+  if (typeof uniqueBy !== "function") {
+    throw new TypeError("uniqueBy must be a function");
+  }
+  // Merge entries sharing a key (weights add up), then sample.
+  const merged = new Map();
+  for (const entry of entries) {
+    const key = uniqueBy(entry.item);
+    const existing = merged.get(key);
+    if (existing) existing.weight += entry.weight;
+    else merged.set(key, { item: entry.item, weight: entry.weight });
+  }
+  return weightedSample(rng, [...merged.values()], count);
+}
+
+/**
+ * Exact pity odds per attempt: for attempt n = 1..hardPity, the rate
+ * that attempt uses, the probability success lands exactly on n, and
+ * the cumulative probability of having succeeded by n. This is the
+ * table to publish for honest drop-rate disclosure — no simulation.
+ */
+export function pityOdds(options = {}) {
+  const tracker = createPityTracker({ ...options, attempts: 0 });
+  const { hardPity } = tracker.state;
+  const rows = [];
+  let survival = 1; // P(no success before this attempt)
+  for (let attempt = 1; attempt <= hardPity; attempt++) {
+    const probe = createPityTracker({ ...options, attempts: attempt - 1 });
+    const rate = probe.nextRate;
+    const exact = survival * rate;
+    survival *= 1 - rate;
+    rows.push({ attempt, rate, exact, cumulative: 1 - survival });
+  }
+  return rows;
+}
+
+/**
+ * Simulate a pity system over many independent chases and report
+ * the distribution of attempts-to-success: mean, median, p90, p99,
+ * min/max, plus the exact expectedAttempts() for comparison.
+ * Deterministic for a given seed (or pass your own rng).
+ *
+ * options: pity options plus { trials = 10000, seed, rng }.
+ */
+export function simulatePity(options = {}) {
+  const { trials = 10000, seed, rng: suppliedRng, ...pityOptions } = options;
+  if (!Number.isInteger(trials) || trials < 1 || trials > 1_000_000) {
+    throw new RangeError("trials must be an integer between 1 and 1000000");
+  }
+  const rng = suppliedRng ?? createRng(seed ?? "ghanima-pity");
+  const tracker = createPityTracker(pityOptions);
+  const expectedAttempts = tracker.expectedAttempts();
+  const attemptsList = new Array(trials);
+  for (let trial = 0; trial < trials; trial++) {
+    for (;;) {
+      const result = tracker.roll(rng);
+      if (result.success) {
+        attemptsList[trial] = result.attempts;
+        break;
+      }
+    }
+  }
+  const sorted = attemptsList.slice().sort((a, b) => a - b);
+  const percentile = (p) => sorted[Math.min(trials - 1, Math.floor(p * trials))];
+  const mean = attemptsList.reduce((sum, n) => sum + n, 0) / trials;
+  const histogram = {};
+  for (const n of attemptsList) histogram[n] = (histogram[n] ?? 0) + 1;
+  return {
+    trials,
+    seed: seed ?? null,
+    mean,
+    median: percentile(0.5),
+    p90: percentile(0.9),
+    p99: percentile(0.99),
+    min: sorted[0],
+    max: sorted[trials - 1],
+    expectedAttempts,
+    histogram,
+  };
+}
+
+/**
+ * Simulate a loot table and compare observed counts against the
+ * exact expected probabilities, with a chi-square goodness-of-fit
+ * statistic (lower = closer to the designed rates; compare against
+ * degreesOfFreedom). Accepts a table from createLootTable or raw
+ * entries. Deterministic for a given seed.
+ *
+ * options: { rolls = 10000, seed, rng }.
+ */
+export function simulateLootTable(tableOrEntries, options = {}) {
+  const { rolls = 10000, seed, rng: suppliedRng } = options;
+  if (!Number.isInteger(rolls) || rolls < 1 || rolls > 1_000_000) {
+    throw new RangeError("rolls must be an integer between 1 and 1000000");
+  }
+  const table = Array.isArray(tableOrEntries)
+    ? createLootTable(tableOrEntries)
+    : tableOrEntries;
+  if (!table || typeof table.rollMany !== "function" || typeof table.probabilities !== "function") {
+    throw new TypeError("pass a loot table from createLootTable() or an entries array");
+  }
+  const rng = suppliedRng ?? createRng(seed ?? "ghanima-sim");
+  const counts = new Map();
+  for (const drop of table.rollMany(rolls, rng)) {
+    counts.set(drop.item, (counts.get(drop.item) ?? 0) + 1);
+  }
+  let chiSquare = 0;
+  const results = table.probabilities().map(({ item, rarity, probability }) => {
+    const count = counts.get(item) ?? 0;
+    const expected = probability * rolls;
+    if (expected > 0) chiSquare += ((count - expected) ** 2) / expected;
+    return {
+      item, rarity, probability,
+      expectedPercent: probability * 100,
+      count,
+      observedPercent: (count / rolls) * 100,
+    };
+  });
+  return {
+    rolls,
+    seed: seed ?? null,
+    results,
+    chiSquare,
+    degreesOfFreedom: Math.max(0, results.filter((r) => r.probability > 0).length - 1),
+  };
+}
+
 export default {
   createRng,
   weightedPick,
   weightedSample,
+  weightedPickMany,
   createLootTable,
   RARITY_TIERS,
   rarityWeight,
   createPityTracker,
+  pityOdds,
+  simulatePity,
+  simulateLootTable,
   rollDice,
   shuffleBag,
 };
