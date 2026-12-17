@@ -31,6 +31,10 @@ function parseFlags(args) {
 }
 
 const [command, ...rest] = process.argv.slice(2);
+if (command === "--version" || command === "-v") {
+  console.log("1.1.0");
+  process.exit(0);
+}
 const { flags, positional } = parseFlags(rest);
 const seed = flags.seed ?? "loot-table-kit-demo";
 const rng = createRng(seed);

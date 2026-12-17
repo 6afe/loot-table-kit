@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Pity analytics: `probabilityWithin(n)` and `expectedAttempts()`
+  (exact, soft/hard-pity aware, from the current counter).
+- Loot tables: `expectedQuantities()` per roll.
+- `shuffleBag` option `avoidRepeat` prevents the same item twice in
+  a row across reshuffles.
+- Non-finite weights, float bounds and >= 2^32 int ranges are now
+  rejected instead of producing NaN/biased results.
+- CLI: `--version` flag.
+
 ## 1.0.0
 
 - Initial release.

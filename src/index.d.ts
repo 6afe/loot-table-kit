@@ -75,6 +75,12 @@ export interface LootTable<T> {
   roll(rng?: RngLike): LootRoll<T>;
   rollMany(count: number, rng?: RngLike): LootRoll<T>[];
   probabilities(): LootProbability<T>[];
+  expectedQuantities(): Array<{
+    item: T;
+    rarity: string | null;
+    probability: number;
+    expectedQuantity: number;
+  }>;
 }
 
 export declare function createLootTable<T>(
@@ -113,6 +119,8 @@ export interface PityTracker {
     softPityIncrement: number;
   };
   roll(rng: RngLike): PityRollResult;
+  probabilityWithin(n: number): number;
+  expectedAttempts(): number;
   reset(): void;
 }
 
@@ -140,7 +148,7 @@ export interface ShuffleBag<T> {
 export declare function shuffleBag<T>(
   items: readonly T[],
   rng: RngLike,
-  options?: { refill?: boolean },
+  options?: { refill?: boolean; avoidRepeat?: boolean },
 ): ShuffleBag<T>;
 
 declare const lootTableKit: {

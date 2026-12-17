@@ -73,7 +73,9 @@ export function createRng(seed = 0) {
     next,
     /** Random float in [min, max). Defaults to [0, 1). */
     float(min = 0, max = 1) {
-      if (!(max > min)) throw new RangeError("max must be greater than min");
+      if (!Number.isFinite(min) || !Number.isFinite(max) || !(max > min)) {
+        throw new RangeError("min and max must be finite with max > min");
+      }
       return min + next() * (max - min);
     },
     /** Random integer in [min, max], both inclusive. */
@@ -82,6 +84,9 @@ export function createRng(seed = 0) {
         throw new TypeError("min and max must be integers");
       }
       if (max < min) throw new RangeError("max must be >= min");
+      if (max - min >= 4294967296) {
+        throw new RangeError("int range must span fewer than 2^32 values");
+      }
       return min + Math.floor(next() * (max - min + 1));
     },
     /** True with the given probability (0..1). */
@@ -139,8 +144,8 @@ function validateEntries(entries) {
     if (!entry || typeof entry !== "object" || !("item" in entry)) {
       throw new TypeError("each entry must be an object with an item");
     }
-    if (typeof entry.weight !== "number" || !(entry.weight >= 0)) {
-      throw new TypeError("each entry weight must be a non-negative number");
+    if (typeof entry.weight !== "number" || !Number.isFinite(entry.weight) || entry.weight < 0) {
+      throw new TypeError("each entry weight must be a finite non-negative number");
     }
   }
   const total = entries.reduce((sum, e) => sum + e.weight, 0);
@@ -243,8 +248,8 @@ export function createLootTable(entries, options = {}) {
     }
     const weight =
       entry.weight ?? (entry.rarity ? rarityWeight(entry.rarity) : 1);
-    if (typeof weight !== "number" || !(weight >= 0)) {
-      throw new TypeError("entry weight must be a non-negative number");
+    if (typeof weight !== "number" || !Number.isFinite(weight) || weight < 0) {
+      throw new TypeError("entry weight must be a finite non-negative number");
     }
     const min = entry.min ?? 1;
     const max = entry.max ?? min;
@@ -309,6 +314,22 @@ export function createLootTable(entries, options = {}) {
      * sorted most-likely first. Use this in design docs and to
      * display honest drop rates to players.
      */
+    /**
+     * Expected quantity of each entry per roll
+     * (probability * mean quantity), most valuable first.
+     */
+    expectedQuantities() {
+      return normalized
+        .map((entry) => ({
+          item: entry.item,
+          rarity: entry.rarity ?? null,
+          probability: entry.weight / totalWeight,
+          expectedQuantity:
+            (entry.weight / totalWeight) * ((entry.min + entry.max) / 2),
+        }))
+        .sort((a, b) => b.expectedQuantity - a.expectedQuantity);
+    },
+
     probabilities() {
       return normalized
         .map((entry) => ({
@@ -405,6 +426,35 @@ export function createPityTracker(options = {}) {
       if (success) attempts = 0;
       return result;
     },
+    /**
+     * Exact probability of at least one success within the next
+     * `n` attempts, from the current counter (soft/hard pity aware).
+     */
+    probabilityWithin(n) {
+      if (!Number.isInteger(n) || n < 0) {
+        throw new TypeError("n must be a non-negative integer");
+      }
+      let miss = 1;
+      for (let i = 1; i <= n; i++) {
+        miss *= 1 - rateForAttempt(attempts + i);
+        if (miss === 0) break;
+      }
+      return 1 - miss;
+    },
+    /**
+     * Exact expected number of attempts until the next success,
+     * from the current counter. Use it to price banners honestly:
+     * expected cost = expectedAttempts() * cost per pull.
+     */
+    expectedAttempts() {
+      let expected = 0;
+      let survival = 1; // P(no success before this attempt)
+      for (let i = 1; ; i++) {
+        expected += survival;
+        survival *= 1 - rateForAttempt(attempts + i);
+        if (survival === 0) return expected;
+      }
+    },
     /** Manually reset the counter (e.g. after a banner change). */
     reset() {
       attempts = 0;
@@ -472,13 +522,24 @@ export function shuffleBag(items, rng, options = {}) {
   }
   const next = asNext(rng);
   const refill = options.refill ?? true;
+  // avoidRepeat: the first draw after a reshuffle never equals the
+  // last draw before it (when the bag has >1 distinct item), so
+  // players never see the same drop twice in a row across refills.
+  const avoidRepeat = options.avoidRepeat ?? false;
   let bag = [];
+  let lastDrawn;
 
   function reshuffle() {
     bag = items.slice();
     for (let i = bag.length - 1; i > 0; i--) {
       const j = Math.floor(next() * (i + 1));
       [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    if (avoidRepeat && bag.length > 1 && bag[bag.length - 1] === lastDrawn) {
+      const swapWith = bag.findIndex((item) => item !== lastDrawn);
+      if (swapWith !== -1) {
+        [bag[bag.length - 1], bag[swapWith]] = [bag[swapWith], bag[bag.length - 1]];
+      }
     }
   }
   reshuffle();
@@ -490,7 +551,8 @@ export function shuffleBag(items, rng, options = {}) {
         if (!refill) return undefined;
         reshuffle();
       }
-      return bag.pop();
+      lastDrawn = bag.pop();
+      return lastDrawn;
     },
     /** Items left before the next reshuffle. */
     remaining() {

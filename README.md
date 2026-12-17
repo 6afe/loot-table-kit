@@ -36,7 +36,7 @@ const bossTable = createLootTable([
   { item: "dragon-sword", rarity: "legendary" },
 ]);
 
-const rng = createRng(`player-${playerId}:boss-${bossId}`);
+const rng = createRng("player-42:boss-7");
 bossTable.roll(rng);
 // { item: "gold", quantity: 137, rarity: "common", weight: 1000 }
 
@@ -68,7 +68,9 @@ seeded sequences are documented by the tests.)
 ## Gacha pity
 
 ```js
-import { createPityTracker } from "loot-table-kit";
+import { createPityTracker, createRng } from "loot-table-kit";
+
+const rng = createRng("banner-1");
 
 const pity = createPityTracker({
   baseRate: 0.006,          // 0.6% base rate
@@ -89,7 +91,9 @@ soft pity, then `baseRate + (n - softPityStart + 1) * increment`
 ## Dice
 
 ```js
-import { rollDice } from "loot-table-kit";
+import { rollDice, createRng } from "loot-table-kit";
+
+const rng = createRng("table-7");
 
 rollDice("2d6+3", rng);    // { total, rolls: [4, 2], kept: [4, 2], modifier: 3 }
 rollDice("d20", rng);
@@ -101,7 +105,9 @@ rollDice("4d6kh3", rng);   // classic ability-score roll
 ## Shuffle bag (no-repeat drops)
 
 ```js
-import { shuffleBag } from "loot-table-kit";
+import { shuffleBag, createRng } from "loot-table-kit";
+
+const rng = createRng("daily-rewards");
 
 const rewards = shuffleBag(["coins", "gem", "potion", "scroll"], rng);
 rewards.draw(); // every item appears once before any repeat
@@ -110,7 +116,14 @@ rewards.draw(); // every item appears once before any repeat
 ## Weighted picks
 
 ```js
-import { weightedPick, weightedSample } from "loot-table-kit";
+import { weightedPick, weightedSample, createRng } from "loot-table-kit";
+
+const rng = createRng("chest-3");
+const entries = [
+  { item: "common", weight: 90 },
+  { item: "rare", weight: 10 },
+  { item: "epic", weight: 2 },
+];
 
 weightedPick(rng, [
   { item: "common", weight: 90 },
@@ -167,3 +180,10 @@ existing seed is a breaking change (see
 ## License
 
 [MIT](LICENSE)
+
+## What's new in 1.1.0
+
+Exact pity math: `pity.probabilityWithin(10)` and
+`pity.expectedAttempts()` (price a banner honestly), loot-table
+`expectedQuantities()`, and `shuffleBag(items, rng, { avoidRepeat: true })`
+so refills never repeat the previous draw back-to-back.
