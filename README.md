@@ -93,6 +93,31 @@ Rate model for attempt *n* since the last success: `baseRate` until
 soft pity, then `baseRate + (n - softPityStart + 1) * increment`
 (capped at 1), and exactly 1 at `hardPity`.
 
+### Featured banners (50/50, then guaranteed)
+
+```js
+import { createBannerTracker, createRng } from "ghanima";
+
+const banner = createBannerTracker({
+  baseRate: 0.006, softPityStart: 74, softPityIncrement: 0.06, hardPity: 90,
+  featuredRate: 0.5, // chance a top-rarity win is the featured item
+});
+const r = banner.roll(createRng("b1")); // { success, featured, rate, attempts, guaranteed }
+banner.expectedAttempts();      // exact, for the featured item
+banner.probabilityWithin(180);  // exact
+// save: banner.state  ->  restore: createBannerTracker(savedState)
+```
+
+## Saving RNG position and adjusting tables
+
+```js
+const saved = rng.getState();   // store in your save file
+rng.setState(saved);            // resume the exact sequence
+
+const lowLevel = table.filter((e) => (e.minLevel ?? 0) <= player.level);
+const lucky = table.reweight((e) => (e.rarity === "legendary" ? e.weight * 3 : undefined));
+```
+
 ## Dice
 
 ```js
@@ -148,6 +173,9 @@ weightedSample(rng, entries, 3); // 3 distinct items, weighted
 | `createLootTable(entries, options?)` | `roll`, `rollMany`, `probabilities` |
 | `RARITY_TIERS` / `rarityWeight(rarity)` | common→mythic default weights |
 | `createPityTracker(options)` | Soft/hard pity with serializable state |
+| `createBannerTracker(options)` | 50/50-then-guaranteed featured banner, exact odds |
+| `rng.getState()` / `rng.setState(n)` | Save/resume the RNG position |
+| `table.filter(fn)` / `table.reweight(fn)` | New table with gated entries / adjusted weights |
 | `rollDice(notation, rng)` | `2d6+3`, `d20`, `2d20kh1`/`kl1` |
 | `shuffleBag(items, rng, options?)` | Draw-all-before-repeat pool |
 | `weightedPickMany(rng, entries, n, options?)` | Weighted picks with/without replacement; `uniqueBy` dedupes by key |
@@ -194,6 +222,12 @@ existing seed is a breaking change (see
 ## License
 
 [MIT](LICENSE)
+
+## What's new in 1.3.0
+
+`createBannerTracker` (featured banner with 50/50 + guarantee, exact
+odds), `rng.getState/setState`, `table.filter` and `table.reweight`.
+The RNG remains non-cryptographic.
 
 ## What's new in 1.2.0
 

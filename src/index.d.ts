@@ -13,6 +13,10 @@ export interface Rng {
   pick<T>(array: readonly T[]): T;
   /** Shuffled copy; input is not mutated. */
   shuffle<T>(array: readonly T[]): T[];
+  /** Generator position (32-bit integer) for save files. */
+  getState(): number;
+  /** Resume from a value returned by getState(). */
+  setState(state: number): void;
   /** Independent derived stream; consumes one parent value. */
   fork(label: string | number): Rng;
 }
@@ -76,6 +80,10 @@ export interface LootTable<T> {
   rollMany(count: number, rng?: RngLike): LootRoll<T>[];
   /** Distinct entries without replacement, weighted. */
   rollDistinct(count: number, rng?: RngLike): LootRoll<T>[];
+  /** New table keeping entries where predicate is true. */
+  filter(predicate: (entry: Required<LootEntry<T>>) => boolean): LootTable<T>;
+  /** New table with weights from fn(entry); undefined keeps the weight. */
+  reweight(fn: (entry: Required<LootEntry<T>>) => number | undefined): LootTable<T>;
   probabilities(): LootProbability<T>[];
   expectedQuantities(): Array<{
     item: T;
@@ -127,6 +135,39 @@ export interface PityTracker {
 }
 
 export declare function createPityTracker(options: PityOptions): PityTracker;
+
+export interface BannerOptions extends PityOptions {
+  /** Chance a top-rarity success is the featured item. Default 0.5. */
+  featuredRate?: number;
+  /** Restore the saved "next success is guaranteed featured" flag. */
+  guaranteed?: boolean;
+  /** After losing the coin flip, guarantee the next success. Default true. */
+  guaranteeAfterLoss?: boolean;
+}
+
+export interface BannerRollResult extends PityRollResult {
+  /** Success AND it is the featured item. */
+  featured: boolean;
+  /** Whether this roll was already under the guarantee. */
+  guaranteed: boolean;
+}
+
+export interface BannerTracker {
+  readonly nextRate: number;
+  readonly state: PityTracker["state"] & {
+    featuredRate: number;
+    guaranteed: boolean;
+    guaranteeAfterLoss: boolean;
+  };
+  roll(rng: RngLike): BannerRollResult;
+  /** Exact probability of the featured item within n attempts. */
+  probabilityWithin(n: number): number;
+  /** Exact expected attempts until the featured item. */
+  expectedAttempts(): number;
+  reset(): void;
+}
+
+export declare function createBannerTracker(options: BannerOptions): BannerTracker;
 
 export interface DiceResult {
   total: number;
@@ -218,6 +259,7 @@ declare const ghanima: {
   RARITY_TIERS: typeof RARITY_TIERS;
   rarityWeight: typeof rarityWeight;
   createPityTracker: typeof createPityTracker;
+  createBannerTracker: typeof createBannerTracker;
   pityOdds: typeof pityOdds;
   simulatePity: typeof simulatePity;
   simulateLootTable: typeof simulateLootTable;

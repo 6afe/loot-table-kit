@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -476,7 +477,7 @@ test("shuffle bag is deterministic for a seed", () => {
 
 // ------------------------------------------------------------------- CLI
 
-const cli = new URL("../bin/loot-table-kit.js", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("../bin/loot-table-kit.js", import.meta.url));
 
 test("CLI roll-dice is deterministic with a seed", () => {
   const run = () =>

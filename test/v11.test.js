@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -57,7 +58,7 @@ test("non-finite weights and ranges are rejected", () => {
 });
 
 test("CLI --version", () => {
-  const bin = new URL("../bin/loot-table-kit.js", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/loot-table-kit.js", import.meta.url));
   const out = execFileSync(process.execPath, [bin, "--version"], { encoding: "utf8" });
   assert.equal(out.trim(), "1.2.0");
 });

@@ -115,6 +115,21 @@ export function createRng(seed = 0) {
       return result;
     },
     /**
+     * Snapshot of the generator position (a 32-bit integer). Save it
+     * in your save file and pass it to setState() on load to resume
+     * the exact sequence mid-run.
+     */
+    getState() {
+      return state >>> 0;
+    },
+    /** Resume from a value returned by getState(). */
+    setState(value) {
+      if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+        throw new RangeError("state must be an integer in [0, 2^32 - 1]");
+      }
+      state = value | 0;
+    },
+    /**
      * Derive an independent stream from this one, e.g.
      * rng.fork("boss-drops") and rng.fork("chest") never interfere,
      * and adding a new system does not reshuffle existing sequences.
@@ -344,6 +359,31 @@ export function createLootTable(entries, options = {}) {
     },
 
     /**
+     * New table keeping only entries where predicate(entry) is true
+     * (e.g. level-gated drops). Weights are unchanged, so the
+     * remaining entries renormalise. Throws if nothing is left.
+     */
+    filter(predicate) {
+      if (typeof predicate !== "function") throw new TypeError("predicate must be a function");
+      const kept = normalized.filter((e) => predicate(e));
+      if (kept.length === 0) throw new RangeError("filter removed every entry");
+      return createLootTable(kept, { rng: defaultRng });
+    },
+
+    /**
+     * New table with weights replaced by fn(entry) -> number, e.g. a
+     * luck bonus that boosts rare tiers. Returning 0 removes an entry
+     * from the pool. Returning undefined keeps the entry's weight.
+     */
+    reweight(fn) {
+      if (typeof fn !== "function") throw new TypeError("fn must be a function");
+      return createLootTable(
+        normalized.map((e) => ({ ...e, weight: fn(e) ?? e.weight })),
+        { rng: defaultRng },
+      );
+    },
+
+    /**
      * Exact probability of each entry (weight / totalWeight),
      * sorted most-likely first. Use this in design docs and to
      * display honest drop rates to players.
@@ -379,6 +419,14 @@ export function createLootTable(entries, options = {}) {
 }
 
 // ------------------------------------------------------------ pity/gacha
+
+function pityRateAt({ baseRate, hardPity, softPityStart, softPityIncrement }, n) {
+  if (n >= hardPity) return 1;
+  if (softPityStart !== null && n >= softPityStart) {
+    return Math.min(1, baseRate + (n - softPityStart + 1) * softPityIncrement);
+  }
+  return baseRate;
+}
 
 /**
  * Gacha-style pity tracker: a guaranteed success by `hardPity`
@@ -428,14 +476,8 @@ export function createPityTracker(options = {}) {
   }
 
   let attempts = initialAttempts;
-
-  function rateForAttempt(n) {
-    if (n >= hardPity) return 1;
-    if (softPityStart !== null && n >= softPityStart) {
-      return Math.min(1, baseRate + (n - softPityStart + 1) * softPityIncrement);
-    }
-    return baseRate;
-  }
+  const rateForAttempt = (n) =>
+    pityRateAt({ baseRate, hardPity, softPityStart, softPityIncrement }, n);
 
   return {
     /** Rate that the NEXT roll will use. */
@@ -492,6 +534,120 @@ export function createPityTracker(options = {}) {
     /** Manually reset the counter (e.g. after a banner change). */
     reset() {
       attempts = 0;
+    },
+  };
+}
+
+/**
+ * Featured-banner tracker ("50/50 then guaranteed"): a pity tracker
+ * whose successes are the top rarity, where each success is the
+ * featured item with probability `featuredRate`; after losing the
+ * coin flip the NEXT success is guaranteed featured (disable with
+ * `guaranteeAfterLoss: false`).
+ *
+ * Takes every createPityTracker option plus:
+ * - featuredRate (0..1, default 0.5)
+ * - guaranteed (restore saved flag), guaranteeAfterLoss (default true)
+ *
+ * roll(rng) -> { success, featured, rate, attempts, guaranteed }.
+ * probabilityWithin(n) / expectedAttempts() are exact for the
+ * FEATURED item, from the current counter and guarantee flag.
+ */
+export function createBannerTracker(options = {}) {
+  const {
+    featuredRate = 0.5,
+    guaranteed: initialGuaranteed = false,
+    guaranteeAfterLoss = true,
+    ...pityOptions
+  } = options;
+  if (!(featuredRate > 0 && featuredRate <= 1)) {
+    throw new RangeError("featuredRate must be in (0, 1]");
+  }
+  const pity = createPityTracker(pityOptions); // validates the pity options
+  const config = { ...pity.state };
+  let guaranteed = Boolean(initialGuaranteed) && guaranteeAfterLoss;
+
+  // Exact survival curve: S[n] = P(featured NOT yet obtained after n attempts).
+  function* survival() {
+    const { hardPity } = config;
+    let dist = new Map([[pity.state.attempts * 2 + (guaranteed ? 1 : 0), 1]]);
+    let miss = 1;
+    yield miss;
+    for (;;) {
+      const nextDist = new Map();
+      let mass = 0;
+      for (const [key, p] of dist) {
+        const a = key >> 1;
+        const g = key & 1;
+        const rate = pityRateAt(config, a + 1);
+        if (rate < 1) {
+          const k = (a + 1) * 2 + g;
+          nextDist.set(k, (nextDist.get(k) ?? 0) + p * (1 - rate));
+        }
+        if (g) continue; // success while guaranteed = featured, absorbed
+        const lose = p * rate * (1 - featuredRate);
+        if (lose > 0) {
+          const k = guaranteeAfterLoss ? 1 : 0; // counter reset to 0
+          nextDist.set(k, (nextDist.get(k) ?? 0) + lose);
+        }
+      }
+      for (const p of nextDist.values()) mass += p;
+      miss = mass;
+      yield miss;
+      if (miss < 1e-15) return;
+      dist = nextDist;
+    }
+  }
+
+  return {
+    get nextRate() {
+      return pity.nextRate;
+    },
+    /** Serializable state; pass back as options to restore. */
+    get state() {
+      return { ...pity.state, featuredRate, guaranteed, guaranteeAfterLoss };
+    },
+    roll(rng) {
+      const next = asNext(rng);
+      const wasGuaranteed = guaranteed;
+      const result = pity.roll(next);
+      let featured = false;
+      if (result.success) {
+        if (wasGuaranteed) featured = true;
+        else {
+          featured = next() < featuredRate;
+        }
+        guaranteed = guaranteeAfterLoss && !featured;
+      }
+      return {
+        success: result.success,
+        featured,
+        rate: result.rate,
+        attempts: result.attempts,
+        guaranteed: wasGuaranteed,
+      };
+    },
+    /** Exact probability of the FEATURED item within the next n attempts. */
+    probabilityWithin(n) {
+      if (!Number.isInteger(n) || n < 0) {
+        throw new TypeError("n must be a non-negative integer");
+      }
+      let i = 0;
+      for (const s of survival()) {
+        if (i === n) return 1 - s;
+        i++;
+      }
+      return 1; // curve ended before n: certain by then
+    },
+    /** Exact expected attempts until the FEATURED item. */
+    expectedAttempts() {
+      let expected = 0;
+      for (const s of survival()) expected += s;
+      return expected;
+    },
+    reset() {
+      pity.reset();
+      guaranteed = false;
     },
   };
 }
@@ -756,6 +912,7 @@ export default {
   RARITY_TIERS,
   rarityWeight,
   createPityTracker,
+  createBannerTracker,
   pityOdds,
   simulatePity,
   simulateLootTable,

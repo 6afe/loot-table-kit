@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -92,8 +93,8 @@ test("simulateLootTable compares observed vs exact rates", () => {
 });
 
 test("ghanima CLI: pity simulator, odds, sim, legacy alias", () => {
-  const bin = new URL("../bin/ghanima.js", import.meta.url).pathname;
-  const legacy = new URL("../bin/loot-table-kit.js", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/ghanima.js", import.meta.url));
+  const legacy = fileURLToPath(new URL("../bin/loot-table-kit.js", import.meta.url));
   const pity = execFileSync("node", [bin, "pity", "--seed", "sim", "--trials", "500"], { encoding: "utf8" });
   assert.match(pity, /average attempts per success:/);
   assert.match(pity, /median \d+, p90 \d+, p99 \d+/);

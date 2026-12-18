@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0
+
+- `createBannerTracker` — "50/50 then guaranteed" featured-banner
+  pity on top of `createPityTracker`: `roll` reports `featured`,
+  serializable `state` (incl. the guarantee flag), and exact
+  `probabilityWithin(n)` / `expectedAttempts()` for the featured item
+  (verified against Monte Carlo in tests).
+- `rng.getState()` / `rng.setState(n)` — save and resume the exact RNG
+  position mid-run (save files, replays).
+- `table.filter(predicate)` (level-gated drops) and
+  `table.reweight(fn)` (luck bonuses) return new tables; the original
+  is untouched.
+- Tests: CLI tests now use `fileURLToPath`, so they pass on Windows paths
+  with spaces (previously 3 suites failed there).
+- Note: the RNG is a fast game PRNG, not cryptographic.
+
 ## 1.2.0
 
 - **Rebrand: `loot-table-kit` is now `ghanima`** (غنيمة, "spoils").
